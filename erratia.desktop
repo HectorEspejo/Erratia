@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Erratia
+Comment=Advanced Text Editor with Markdown Support
+Exec=erratia %F
+Icon=erratia
+Terminal=false
+Type=Application
+Categories=Development;TextEditor;
+MimeType=text/plain;text/x-markdown;text/markdown;text/x-c;text/x-c++;text/x-python;text/x-java;text/x-javascript;text/html;text/css;text/xml;
+StartupNotify=true
+Keywords=Text;Editor;Markdown;Code;Development;

@@ -1,0 +1,128 @@
+# Build artifacts
+build/
+*.o
+*.a
+*.so
+*.so.*
+erratia
+
+# Backup files
+*~
+*.bak
+*.backup
+*.old
+*.orig
+*.swp
+*.swo
+*#
+
+# IDE and editor files
+.vscode/
+.idea/
+*.sublime-project
+*.sublime-workspace
+.*.sw?
+.sw?
+*.code-workspace
+
+# System files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+*.temp
+*.log
+
+# User configuration
+.erratia/
+*.db
+*.sqlite
+*.sqlite3
+
+# Debug files
+*.dSYM/
+*.su
+*.idb
+*.pdb
+core
+core.*
+vgcore.*
+callgrind.out.*
+
+# Test files (if any remain)
+test_*
+test/
+tests/
+*.test
+
+# Documentation build
+docs/_build/
+*.pdf
+
+# Package files
+*.deb
+*.rpm
+*.tar.gz
+*.tar.bz2
+*.zip
+
+# Claude AI files
+.claude/
+
+# Python cache (if any Python scripts are added)
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Valgrind files
+*.valgrind
+massif.out.*
+
+# Coverage files
+*.gcov
+*.gcda
+*.gcno
+coverage/
+*.lcov
+
+# CTags
+tags
+TAGS
+.tags
+.tags1
+
+# Binary files with special characters
+*[\\\#\*]*
+*~$*
+
+# Logs
+*.log
+debug.log
+error.log
+
+# Local configuration
+.env
+.env.local
+config.local
+
+# Generated files
+*.generated
+*.auto
+
+# Dependencies (if using package manager)
+node_modules/
+vendor/
+
+# Output directories
+out/
+dist/
+bin/
+
+# Personal notes
+notes.txt
+TODO.txt
+*.notes
