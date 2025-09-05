@@ -20,6 +20,7 @@ static void on_open_folder_activate(GtkMenuItem *menuitem, gpointer user_data);
 static void on_close_folder_activate(GtkMenuItem *menuitem, gpointer user_data);
 static void update_current_file_tags(ErratiaWindow *window);
 static void on_window_realize(GtkWidget *widget, gpointer user_data);
+static gboolean on_window_delete_event(GtkWidget *widget, GdkEvent *event, gpointer user_data);
 
 // Menu callbacks
 static void on_new_activate(GtkMenuItem *menuitem, gpointer user_data) {
@@ -48,7 +49,16 @@ static void on_close_activate(GtkMenuItem *menuitem, gpointer user_data) {
 
 static void on_quit_activate(GtkMenuItem *menuitem, gpointer user_data) {
     ErratiaWindow *window = (ErratiaWindow *)user_data;
-    gtk_widget_destroy(window->window);
+    
+    // Trigger the delete-event to check for unsaved changes
+    GdkEvent *event = gdk_event_new(GDK_DELETE);
+    gboolean should_prevent_close = on_window_delete_event(window->window, event, window);
+    gdk_event_free(event);
+    
+    // Only destroy the window if the delete-event handler allows it
+    if (!should_prevent_close) {
+        gtk_widget_destroy(window->window);
+    }
 }
 
 static void on_open_folder_activate(GtkMenuItem *menuitem, gpointer user_data) {
@@ -265,15 +275,22 @@ ErratiaWindow* window_create(GtkApplication *app) {
     gtk_window_set_title(GTK_WINDOW(window->window), APP_NAME);
     gtk_window_set_default_size(GTK_WINDOW(window->window), 1200, 800);
     
-    // Set application icon - try multiple locations
+    // Set application icon name for theme lookup
+    gtk_window_set_icon_name(GTK_WINDOW(window->window), "erratia");
+    
+    // Also try to load icon directly for fallback
     GError *icon_error = NULL;
     GdkPixbuf *icon = NULL;
     const gchar *icon_paths[] = {
+        "resources/icons/logo.png",
+        "./resources/icons/logo.png",
+        "../resources/icons/logo.png",
         "logo.png",
         "./logo.png",
-        "../logo.png",
         "/usr/share/pixmaps/erratia.png",
         "/usr/local/share/pixmaps/erratia.png",
+        "/usr/share/icons/hicolor/48x48/apps/erratia.png",
+        "/usr/local/share/icons/hicolor/48x48/apps/erratia.png",
         NULL
     };
     
@@ -448,8 +465,12 @@ ErratiaWindow* window_create(GtkApplication *app) {
     terminal_init(window);
     gtk_paned_pack2(GTK_PANED(window->main_vpaned), window->terminal_panel, FALSE, FALSE);
     
+    // Store window pointer in the widget for easy access
+    g_object_set_data(G_OBJECT(window->window), "erratia-window", window);
+    
     // Set initial paned position (hide terminal initially)
     g_signal_connect(window->window, "realize", G_CALLBACK(on_window_realize), window);
+    g_signal_connect(window->window, "delete-event", G_CALLBACK(on_window_delete_event), window);
     
     // Status bar
     window->statusbar = gtk_statusbar_new();
@@ -585,7 +606,7 @@ static void create_menu_bar(ErratiaWindow *window, GtkWidget *vbox) {
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), preview_item);
     
     GtkWidget *sidebar_item = gtk_menu_item_new_with_mnemonic("Toggle _Sidebar");
-    gtk_widget_add_accelerator(sidebar_item, "activate", accel_group, GDK_KEY_b, GDK_CONTROL_MASK, GTK_ACCEL_VISIBLE);
+    gtk_widget_add_accelerator(sidebar_item, "activate", accel_group, GDK_KEY_B, GDK_CONTROL_MASK | GDK_SHIFT_MASK, GTK_ACCEL_VISIBLE);
     g_signal_connect(sidebar_item, "activate", G_CALLBACK(on_toggle_sidebar_activate), window);
     gtk_menu_shell_append(GTK_MENU_SHELL(view_menu), sidebar_item);
     
@@ -917,4 +938,57 @@ static void update_current_file_tags(ErratiaWindow *window) {
     } else {
         gtk_label_set_text(GTK_LABEL(window->current_file_tags_label), "(no tags)");
     }
+}
+
+static gboolean on_window_delete_event(GtkWidget *widget, GdkEvent *event, gpointer user_data) {
+    ErratiaWindow *window = (ErratiaWindow *)user_data;
+    
+    // Check if there are any unsaved changes
+    if (file_has_unsaved_changes(window)) {
+        GtkWidget *dialog = gtk_message_dialog_new(GTK_WINDOW(window->window),
+                                                   GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                                                   GTK_MESSAGE_WARNING,
+                                                   GTK_BUTTONS_NONE,
+                                                   "Do you want to save changes to your documents before closing?");
+        
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog),
+                                                  "Your changes will be lost if you don't save them.");
+        
+        gtk_dialog_add_buttons(GTK_DIALOG(dialog),
+                              "_Save All", GTK_RESPONSE_YES,
+                              "_Don't Save", GTK_RESPONSE_NO,
+                              "_Cancel", GTK_RESPONSE_CANCEL,
+                              NULL);
+        
+        gtk_dialog_set_default_response(GTK_DIALOG(dialog), GTK_RESPONSE_YES);
+        
+        gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+        gtk_widget_destroy(dialog);
+        
+        switch (response) {
+            case GTK_RESPONSE_YES:
+                // Save all modified files
+                file_save_all_modified(window);
+                // Check again if all files were saved (user might have cancelled)
+                if (file_has_unsaved_changes(window)) {
+                    return TRUE;  // Prevent window closing
+                }
+                break;
+                
+            case GTK_RESPONSE_NO:
+                // Don't save, just close
+                break;
+                
+            case GTK_RESPONSE_CANCEL:
+            case GTK_RESPONSE_DELETE_EVENT:
+                // User cancelled, don't close the window
+                return TRUE;
+                
+            default:
+                return TRUE;  // Prevent closing on unexpected response
+        }
+    }
+    
+    // Allow the window to close
+    return FALSE;
 }

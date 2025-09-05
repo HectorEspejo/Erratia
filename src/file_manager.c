@@ -31,6 +31,10 @@ void file_new(ErratiaWindow *window) {
     GtkWidget *tab_label = gtk_label_new("Untitled");
     GtkWidget *close_button = gtk_button_new();
     
+    // Store references in the tab structure
+    tab->tab_label = tab_label;
+    tab->tab_box = tab_box;
+    
     GtkWidget *close_image = gtk_image_new_from_icon_name("window-close", GTK_ICON_SIZE_MENU);
     gtk_button_set_image(GTK_BUTTON(close_button), close_image);
     gtk_button_set_relief(GTK_BUTTON(close_button), GTK_RELIEF_NONE);
@@ -107,14 +111,8 @@ void file_open(ErratiaWindow *window) {
         editor_load_file(tab, filename);
         logger_log_file_operation("open", filename, TRUE);
         
-        gint page_num = gtk_notebook_get_current_page(GTK_NOTEBOOK(window->notebook));
-        GtkWidget *tab_label = gtk_notebook_get_tab_label(GTK_NOTEBOOK(window->notebook), 
-                                                          gtk_notebook_get_nth_page(GTK_NOTEBOOK(window->notebook), page_num));
-        
-        GList *children = gtk_container_get_children(GTK_CONTAINER(tab_label));
-        GtkWidget *label = GTK_WIDGET(children->data);
-        gtk_label_set_text(GTK_LABEL(label), g_path_get_basename(filename));
-        g_list_free(children);
+        // Update tab label using our new function
+        file_update_tab_label(tab);
         
         window_update_title(window, filename);
         file_add_to_recent(filename);
@@ -147,6 +145,7 @@ void file_save(ErratiaWindow *window) {
     if (tab->filename) {
         LOG_INFO("Saving file: %s", tab->filename);
         editor_save_file(tab, tab->filename);
+        file_update_tab_label(tab);  // Update label to remove modification dot
         window_show_message(window, "File saved");
         logger_log_file_operation("save", tab->filename, TRUE);
     } else {
@@ -185,14 +184,8 @@ void file_save_as(ErratiaWindow *window) {
         editor_save_file(tab, filename);
         logger_log_file_operation("save as", filename, TRUE);
         
-        gint page_num = gtk_notebook_get_current_page(GTK_NOTEBOOK(window->notebook));
-        GtkWidget *tab_label = gtk_notebook_get_tab_label(GTK_NOTEBOOK(window->notebook), 
-                                                          gtk_notebook_get_nth_page(GTK_NOTEBOOK(window->notebook), page_num));
-        
-        GList *children = gtk_container_get_children(GTK_CONTAINER(tab_label));
-        GtkWidget *label = GTK_WIDGET(children->data);
-        gtk_label_set_text(GTK_LABEL(label), g_path_get_basename(filename));
-        g_list_free(children);
+        // Update tab label using our new function
+        file_update_tab_label(tab);
         
         window_update_title(window, filename);
         file_add_to_recent(filename);
@@ -262,6 +255,79 @@ void file_add_to_recent(const gchar *filename) {
         gtk_recent_manager_add_item(recent_manager, uri);
         g_free(uri);
     }
+}
+
+void file_update_tab_label(EditorTab *tab) {
+    if (!tab || !tab->tab_label) {
+        return;
+    }
+    
+    const gchar *filename = tab->filename;
+    gchar *label_text;
+    
+    if (!filename) {
+        if (tab->modified) {
+            label_text = g_strdup("• Untitled");
+        } else {
+            label_text = g_strdup("Untitled");
+        }
+    } else {
+        gchar *basename = g_path_get_basename(filename);
+        if (tab->modified) {
+            label_text = g_strdup_printf("• %s", basename);
+        } else {
+            label_text = g_strdup(basename);
+        }
+        g_free(basename);
+    }
+    
+    gtk_label_set_text(GTK_LABEL(tab->tab_label), label_text);
+    g_free(label_text);
+    
+    LOG_DEBUG("Updated tab label: %s (modified: %d)", filename ? filename : "Untitled", tab->modified);
+}
+
+gboolean file_has_unsaved_changes(ErratiaWindow *window) {
+    GList *current = window->tabs;
+    while (current) {
+        EditorTab *tab = (EditorTab *)current->data;
+        if (tab && tab->modified) {
+            return TRUE;
+        }
+        current = current->next;
+    }
+    return FALSE;
+}
+
+gint file_save_all_modified(ErratiaWindow *window) {
+    GList *current = window->tabs;
+    gint saved_count = 0;
+    gint tab_index = 0;
+    
+    while (current) {
+        EditorTab *tab = (EditorTab *)current->data;
+        if (tab && tab->modified) {
+            // Switch to this tab
+            gtk_notebook_set_current_page(GTK_NOTEBOOK(window->notebook), tab_index);
+            
+            if (tab->filename) {
+                // Save existing file
+                file_save(window);
+                saved_count++;
+            } else {
+                // Need to prompt for filename
+                file_save_as(window);
+                if (!tab->modified) {
+                    // User saved the file
+                    saved_count++;
+                }
+            }
+        }
+        current = current->next;
+        tab_index++;
+    }
+    
+    return saved_count;
 }
 
 static void on_close_tab_clicked(GtkButton *button, gpointer user_data) {

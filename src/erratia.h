@@ -55,6 +55,8 @@ typedef struct {
     gchar *filename;
     gboolean modified;
     gboolean preview_mode;
+    GtkWidget *tab_label;    // Reference to the tab's label widget
+    GtkWidget *tab_box;      // Reference to the tab's container box
 } EditorTab;
 
 #endif

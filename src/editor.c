@@ -5,6 +5,7 @@
 #include "logger.h"
 #include "search_replace.h"
 #include "markdown_toolbar.h"
+#include "file_manager.h"
 
 static void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data);
 static void on_cursor_moved(GtkTextBuffer *buffer, GParamSpec *pspec, gpointer user_data);
@@ -74,6 +75,8 @@ EditorTab* editor_create_tab(ErratiaWindow *window) {
     tab->modified = FALSE;
     tab->preview_mode = FALSE;
     tab->filename = NULL;
+    tab->tab_label = NULL;
+    tab->tab_box = NULL;
     
     // Set initial paned position after widget is realized
     g_idle_add(set_initial_paned_position, tab);
@@ -151,10 +154,14 @@ void editor_save_file(EditorTab *tab, const gchar *filename) {
     
     GError *error = NULL;
     if (g_file_set_contents(filename, text, -1, &error)) {
-        if (tab->filename) {
-            g_free(tab->filename);
+        // If filename is the same as tab->filename, we need to be careful not to free it
+        // before duplicating it, as they might point to the same memory
+        if (tab->filename != filename) {
+            if (tab->filename) {
+                g_free(tab->filename);
+            }
+            tab->filename = g_strdup(filename);
         }
-        tab->filename = g_strdup(filename);
         tab->modified = FALSE;
     } else {
         if (error) {
@@ -234,7 +241,13 @@ gboolean editor_is_modified(EditorTab *tab) {
 
 static void on_buffer_changed(GtkTextBuffer *buffer, gpointer user_data) {
     EditorTab *tab = (EditorTab *)user_data;
+    gboolean was_modified = tab->modified;
     tab->modified = TRUE;
+    
+    // Update tab label if modification state changed
+    if (!was_modified) {
+        file_update_tab_label(tab);
+    }
     
     if (tab->preview_mode) {
         editor_update_preview(tab);
